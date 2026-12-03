@@ -54,6 +54,17 @@ ignore = [
   # mdd-ui does not perform RSA over the network so the attack vector is not
   # applicable in this context.
   { id = "RUSTSEC-2023-0071", reason = "transitive dep via cda-plugin-security; no network RSA in mdd-ui" },
+  # RustCrypto 0.13 / dalek 4 stack via cda-plugin-security -> jsonwebtoken 10.
+  # Fixes need crypto-bigint >= 0.7.6 / curve25519-dalek >= 5.1, which jsonwebtoken does not support yet.
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via jsonwebtoken; no compatible fix, mdd-ui does not sign/verify JWTs over the network" },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4 via jsonwebtoken; only the nightly-only AVX-512 backend is affected" },
+  # chrono is unmaintained with no patched version; only pulled in by CDA sovd-interfaces at the pinned rev.
+  # CDA main has migrated to jiff, remove this once the CDA rev is bumped.
+  { id = "RUSTSEC-2026-0543", reason = "transitive via cda sovd-interfaces; fixed upstream, pending CDA rev bump" },
+  # zbus 5 split crates are unmaintained (merged into zbus 6); transitive via tauri-plugin-opener.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant via tauri-plugin-opener -> zbus 5" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names via tauri-plugin-opener -> zbus 5" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via tauri-plugin-opener -> zbus 5" },
 ]
 
 # This section is considered when running `cargo deny check licenses`
