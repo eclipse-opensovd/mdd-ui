@@ -11,11 +11,12 @@
  */
 
 use anyhow::{Context, Result, bail};
-use cda_core::DiagServiceResponseStruct;
+use cda_core::{DiagServiceResponseStruct, EcuManagerConfig};
 use cda_interfaces::{
-    DiagComm, DiagCommType, DiagServiceError, DynamicPlugin, EcuManager as EcuManagerTrait,
-    EcuManagerType, EcuSchemaProvider, FunctionalDescriptionConfig, HashMap, HashMapExtensions,
-    Protocol,
+    BinaryEncoding, ComponentInfos as _, DiagComm, DiagCommLookup as _, DiagCommType,
+    DiagServiceError, DynamicPlugin, EcuManager as EcuManagerTrait, EcuManagerType,
+    EcuSchemas as _, FunctionalDescriptionConfig, HashMap, HashMapExtensions, PayloadEncoder as _,
+    Protocol, VariantDetection,
     datatypes::{
         ComParams, DatabaseNamingConvention, DiagnosticServiceAffixPosition, DtcField, DtcRecord,
     },
@@ -44,6 +45,12 @@ struct FakeVariantResponse {
 }
 
 impl DiagServiceResponse for FakeVariantResponse {
+    fn empty_positive(service: DiagComm) -> Self {
+        Self {
+            name: service.name,
+            json: serde_json::json!({}),
+        }
+    }
     fn is_empty(&self) -> bool {
         false
     }
@@ -56,7 +63,10 @@ impl DiagServiceResponse for FakeVariantResponse {
     fn get_raw(&self) -> &[u8] {
         &[]
     }
-    fn into_json(self) -> Result<DiagServiceJsonResponse, DiagServiceError> {
+    fn into_json(
+        self,
+        _binary_encoding: BinaryEncoding,
+    ) -> Result<DiagServiceJsonResponse, DiagServiceError> {
         Ok(DiagServiceJsonResponse {
             data: self.json,
             errors: Vec::new(),
@@ -144,12 +154,15 @@ impl UdsTranslator {
 
         let mut manager = CdaEcuManager::new(
             db,
-            Protocol::default_doip(),
+            Protocol::default(),
             &com_params,
             DatabaseNamingConvention::default(),
-            EcuManagerType::Ecu,
+            EcuManagerConfig {
+                type_: EcuManagerType::Ecu,
+                fallback_to_base_variant: true,
+                strict_parameter_validation: false,
+            },
             &func_config,
-            true,
         )
         .map_err(|e| anyhow::anyhow!("{e}"))
         .context("Failed to create CDA EcuManager")?;
@@ -174,12 +187,12 @@ impl UdsTranslator {
             eprintln!("Variant detection failed (using base variant fallback): {e}");
         }
 
-        let variant = manager.variant();
+        let status = manager.ecu_status();
         eprintln!(
             "UDS translator created: is_loaded={}, state={:?}, variant={}",
             manager.is_loaded(),
-            manager.state(),
-            variant.name.as_deref().unwrap_or("<none>"),
+            status.variant_state,
+            status.name().unwrap_or("<none>"),
         );
 
         Ok(Self {
@@ -242,6 +255,7 @@ impl UdsTranslator {
                 .as_object()
                 .map(|obj| obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                 .unwrap_or_default(),
+            BinaryEncoding::Hex,
         );
 
         let payload = self
@@ -405,7 +419,8 @@ impl UdsTranslator {
         let db = crate::database::load_mdd(&self.path)
             .context("Failed to reload MDD for variant listing")?;
 
-        let active_name = self.manager.variant().name;
+        let status = self.manager.ecu_status();
+        let active_name = status.name();
 
         // `EcuData::variants` lives in a private module so we cannot use
         // a method reference here.
@@ -418,7 +433,7 @@ impl UdsTranslator {
             .iter()
             .filter_map(|v| {
                 let name = v.diag_layer()?.short_name()?.to_owned();
-                let is_active = active_name.as_deref().is_some_and(|an| an == name);
+                let is_active = active_name.is_some_and(|an| an == name);
                 Some(VariantInfo {
                     name,
                     is_base_variant: v.is_base_variant(),
@@ -504,18 +519,18 @@ impl UdsTranslator {
             .map_err(|e| anyhow::anyhow!("{e}"))
             .context("Variant detection failed with crafted responses")?;
 
-        let v = self.manager.variant();
+        let v = self.manager.ecu_status();
         eprintln!(
             "Variant switched: name={}, state={:?}, is_base={}, is_fallback={}",
-            v.name.as_deref().unwrap_or("<none>"),
-            v.state,
-            v.is_base_variant,
-            v.is_fallback,
+            v.name().unwrap_or("<none>"),
+            v.variant_state,
+            v.is_base_variant(),
+            v.is_fallback(),
         );
 
         Ok(VariantInfo {
-            name: v.name.unwrap_or_default(),
-            is_base_variant: v.is_base_variant,
+            name: v.name().unwrap_or_default().to_owned(),
+            is_base_variant: v.is_base_variant(),
             is_active: true,
         })
     }
@@ -530,13 +545,14 @@ impl UdsTranslator {
     ///
     /// Returns an error if variant switching fails.
     pub async fn ensure_variant(&mut self, variant_name: &str) -> Result<()> {
-        let active = self.manager.variant().name;
-        if active.as_deref().is_some_and(|n| n == variant_name) {
+        let status = self.manager.ecu_status();
+        let active = status.name();
+        if active.is_some_and(|n| n == variant_name) {
             return Ok(());
         }
         eprintln!(
             "Auto-switching variant: {} -> {variant_name}",
-            active.as_deref().unwrap_or("<none>"),
+            active.unwrap_or("<none>"),
         );
         self.select_variant(variant_name).await?;
         Ok(())

@@ -15,10 +15,10 @@ edition = "2024"
 license = "Apache-2.0"
 
 [dependencies]
-cda-core = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "434a5b50d038b0f5875938daabb3d338026fdd4b" }
-cda-database = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "434a5b50d038b0f5875938daabb3d338026fdd4b" }
-cda-interfaces = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "434a5b50d038b0f5875938daabb3d338026fdd4b" }
-cda-plugin-security = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "434a5b50d038b0f5875938daabb3d338026fdd4b" }
+cda-core = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "cdd7ae7901fc2eb8aa4de8580e3bf07f9771b597" }
+cda-database = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "cdd7ae7901fc2eb8aa4de8580e3bf07f9771b597" }
+cda-interfaces = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "cdd7ae7901fc2eb8aa4de8580e3bf07f9771b597" }
+cda-plugin-security = { git = "https://github.com/eclipse-opensovd/classic-diagnostic-adapter.git", rev = "cdd7ae7901fc2eb8aa4de8580e3bf07f9771b597" }
 
 # Error handling
 anyhow = "1"
